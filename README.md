@@ -52,7 +52,7 @@ Connection `hubspot:access-token-connection`: a private app access token (or an 
 
 ## How it was tested
 
-- 17 unit tests on a local mock server: verbs, bodies, validation, retry, error mapping, no leaks (message and cause chain, including bad tokens with line breaks or curly quotes), dot-only ids and types, odd paths, https-only base URL (no `?` or `#`), real JSON parsing of properties (extra fields, repeated keys, numbers such as `12345678901234567.89` and `1e400` sent as they came in), a huge `Retry-After`, record ids never shown in messages, HubSpot's error category for 400 and 409.
+- 18 unit tests on a local mock server: verbs, bodies, validation, retry, error mapping, no leaks (message and cause chain, including bad tokens with line breaks or curly quotes), dot-only ids and types, odd paths, https-only base URL (no `?` or `#`), real JSON parsing of properties (extra fields, repeated keys, numbers such as `12345678901234567.89` and `1e400` sent as they came in), a huge `Retry-After`, record ids never shown in messages, HubSpot's error category for 400 and 409, network errors with no cause attached.
 - 4 live tests against a HubSpot developer test account (service key): list contacts, a full create / update / get / search / delete round trip on contacts, the same on a custom object, and a bad token giving an auth error.
 - A MUnit suite run in a real Mule 4.6 runtime against the same account (5 tests): list contacts, a contact create / update / read / archive round trip, an unknown record raises `HUBSPOT:NOT_FOUND`, a dots-only id and an invalid object type raise `HUBSPOT:CLIENT`.
 

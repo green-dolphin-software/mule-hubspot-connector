@@ -262,4 +262,15 @@ class HubSpotClientTest {
         failBody = "{\"category\":\"not a code, with text\"}";
         assertNull(assertThrows(HubSpotException.class, () -> client().create("contacts", "{\"a\":1}")).category());
     }
+
+    @Test
+    void networkErrorsCarryNoCause() throws Exception {
+        int port;
+        try (java.net.ServerSocket ss = new java.net.ServerSocket(0)) { port = ss.getLocalPort(); }
+        HubSpotException e = assertThrows(HubSpotException.class,
+                () -> new HubSpotClient("http://127.0.0.1:" + port, TOKEN).list("contacts", 1, null, null, null));
+        assertEquals(HubSpotException.Kind.IO, e.kind());
+        assertNull(e.getCause());
+        assertFalse(e.getMessage().contains(TOKEN));
+    }
 }

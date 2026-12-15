@@ -43,11 +43,11 @@ public class HubSpotConnectionProvider implements CachedConnectionProvider<HubSp
     public ConnectionValidationResult validate(HubSpotConnection connection) {
         try {
             // Any answer other than "token rejected" proves the token is valid. A token without the contacts scope
-            // (for example a deals-only token) gets 403 here and must still pass.
+            // (for example a deals-only token) gets 403 here and must still pass (only 403: a 404 means something is wrong).
             connection.client().list("contacts", 1, null, null, null);
             return ConnectionValidationResult.success();
         } catch (HubSpotException e) {
-            if (e.status() == 403 || e.status() == 404) return ConnectionValidationResult.success();
+            if (e.status() == 403) return ConnectionValidationResult.success();
             return ConnectionValidationResult.failure("HubSpot check failed (HTTP " + e.status() + ")", new Exception("HubSpot check failed"));
         }
     }

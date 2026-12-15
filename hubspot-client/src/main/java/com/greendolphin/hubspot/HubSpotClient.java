@@ -182,12 +182,12 @@ public class HubSpotClient {
             try {
                 resp = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
             } catch (IOException e) {
-                throw new HubSpotException(HubSpotException.Kind.IO, "HubSpot " + method + " failed: " + e.getClass().getSimpleName(), e);
+                throw new HubSpotException(HubSpotException.Kind.IO, -1, "HubSpot " + method + " failed: " + e.getClass().getSimpleName());
             } catch (IllegalArgumentException e) {
                 throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "HubSpot request could not be sent (invalid characters)");
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new HubSpotException(HubSpotException.Kind.IO, "HubSpot " + method + " interrupted", e);
+                throw new HubSpotException(HubSpotException.Kind.IO, -1, "HubSpot " + method + " interrupted");
             }
             int s = resp.statusCode();
             if (s == 429 && attempt == 0) {
