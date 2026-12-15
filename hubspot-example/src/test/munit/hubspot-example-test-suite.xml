@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+      xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+        http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd">
+
+  <munit:config name="hubspot-example-test-suite.xml"/>
+
+  <!-- REAL run against a HubSpot developer test account: needs GD_HS_TOKEN in the environment. -->
+  <munit:test name="list-contacts-returns-a-results-array-from-real-hubspot">
+    <munit:execution>
+      <flow-ref name="listContactsFlow"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[payload.results is Array]" is="#[MunitTools::equalTo(true)]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="unknown-record-raises-HUBSPOT-NOT_FOUND" expectedErrorType="HUBSPOT:NOT_FOUND">
+    <munit:execution>
+      <flow-ref name="missingContactFlow"/>
+    </munit:execution>
+  </munit:test>
+
+  <munit:test name="invalid-object-type-raises-HUBSPOT-CLIENT" expectedErrorType="HUBSPOT:CLIENT">
+    <munit:execution>
+      <flow-ref name="invalidTypeFlow"/>
+    </munit:execution>
+  </munit:test>
+</mule>

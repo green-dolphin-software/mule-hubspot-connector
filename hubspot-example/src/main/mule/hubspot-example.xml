@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:hubspot="http://www.mulesoft.org/schema/mule/hubspot"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/hubspot http://www.mulesoft.org/schema/mule/hubspot/current/mule-hubspot.xsd">
+
+  <!-- The token comes from an environment variable (or secure properties in a real app). Never commit it. -->
+  <hubspot:config name="HubSpot_Config">
+    <hubspot:access-token-connection accessToken="${GD_HS_TOKEN}"/>
+  </hubspot:config>
+
+  <flow name="listContactsFlow">
+    <hubspot:list-objects config-ref="HubSpot_Config" objectType="contacts" limit="2" properties="email,firstname"/>
+  </flow>
+
+  <flow name="missingContactFlow">
+    <hubspot:get-object config-ref="HubSpot_Config" objectType="contacts" objectId="1"/>
+  </flow>
+
+  <flow name="invalidTypeFlow">
+    <hubspot:list-objects config-ref="HubSpot_Config" objectType="../x"/>
+  </flow>
+</mule>
