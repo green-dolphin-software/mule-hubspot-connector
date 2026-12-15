@@ -32,7 +32,8 @@ public class HubSpotClient {
     }
 
     HubSpotClient(String baseUrl, String accessToken, long maxRetryWaitMillis) {
-        String b = baseUrl == null || baseUrl.isBlank() ? DEFAULT_BASE_URL : baseUrl;
+        String b = baseUrl == null || baseUrl.isBlank() ? DEFAULT_BASE_URL : baseUrl.strip();
+        checkBaseUrl(b);
         this.baseUrl = b.endsWith("/") ? b.substring(0, b.length() - 1) : b;
         this.token = accessToken;
         this.maxRetryWaitMillis = maxRetryWaitMillis;
@@ -57,7 +58,7 @@ public class HubSpotClient {
 
     /** POST /crm/v3/objects/{type}/search with a JSON body (filterGroups, query, properties, limit, after, sorts). */
     public String search(String objectType, String searchBodyJson) {
-        return send("POST", "/crm/v3/objects/" + type(objectType) + "/search", null, searchBodyJson);
+        return send("POST", "/crm/v3/objects/" + type(objectType) + "/search", null, jsonObject(searchBodyJson, "Search body must be a JSON object"));
     }
 
     /** POST /crm/v3/objects/{type}; {@code propertiesJson} is the JSON object of property values. */
@@ -77,7 +78,7 @@ public class HubSpotClient {
 
     /** Any other HubSpot endpoint: {@code path} starts with "/" (for example /crm/v3/schemas); {@code bodyJson} may be null. */
     public String raw(String method, String path, String bodyJson) {
-        if (path == null || !path.startsWith("/") || path.contains("..") || path.contains("?") && path.indexOf('?') != path.lastIndexOf('?')) {
+        if (path == null || !path.startsWith("/") || path.contains("..") || path.contains("%") || path.contains("\\") || path.contains("//") || path.matches(".*/\\.+(/.*|\\?.*)?") || path.contains("?") && path.indexOf('?') != path.lastIndexOf('?')) {
             throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "Invalid path");
         }
         String m = method == null ? "" : method.toUpperCase(java.util.Locale.ROOT);
@@ -87,26 +88,54 @@ public class HubSpotClient {
         return send(m, path, null, bodyJson);
     }
 
+    /** Only https is accepted (the token is sent on every call); plain http only for localhost testing. */
+    static void checkBaseUrl(String b) {
+        URI u;
+        try { u = URI.create(b); } catch (IllegalArgumentException e) {
+            throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "Invalid base URL");
+        }
+        String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(java.util.Locale.ROOT);
+        String host = u.getHost() == null ? "" : u.getHost().toLowerCase(java.util.Locale.ROOT);
+        boolean local = host.equals("localhost") || host.equals("127.0.0.1") || host.equals("[::1]") || host.equals("::1");
+        if (u.getUserInfo() != null || host.isEmpty() || !(scheme.equals("https") || (scheme.equals("http") && local))) {
+            throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "Base URL must be https (http only for localhost)");
+        }
+    }
+
+    private static boolean onlyDots(String v) {
+        return v.chars().allMatch(c -> c == '.');
+    }
+
     private static String type(String t) {
-        if (t == null || !OBJECT_TYPE.matcher(t).matches()) {
+        if (t == null || !OBJECT_TYPE.matcher(t).matches() || onlyDots(t)) {
             throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "Invalid object type");
         }
         return t;
     }
 
     private static String id(String i) {
-        if (i == null || !OBJECT_ID.matcher(i).matches()) {
+        if (i == null || !OBJECT_ID.matcher(i).matches() || onlyDots(i)) {
             throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "Invalid object id");
         }
         return URLEncoder.encode(i, StandardCharsets.UTF_8);
     }
 
     private static String object(String json) {
-        String t = json == null ? "" : json.strip();
-        if (!t.startsWith("{") || !t.endsWith("}")) {
-            throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "Properties must be a JSON object");
+        return jsonObject(json, "Properties must be a JSON object");
+    }
+
+    private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER = new com.fasterxml.jackson.databind.ObjectMapper()
+            .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+
+    /** Parses the text as one real JSON object and returns it re-serialized (so nothing else can ride along). */
+    private static String jsonObject(String json, String message) {
+        try {
+            com.fasterxml.jackson.databind.JsonNode n = MAPPER.readTree(json == null ? "" : json);
+            if (n == null || !n.isObject()) throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, message);
+            return MAPPER.writeValueAsString(n);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, message);
         }
-        return t;
     }
 
     private String send(String method, String path, Map<String, String> query, String body) {

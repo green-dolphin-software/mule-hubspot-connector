@@ -17,6 +17,24 @@
     <hubspot:get-object config-ref="HubSpot_Config" objectType="contacts" objectId="1"/>
   </flow>
 
+  <!-- Create, update, read back and archive one contact (needs crm.objects.contacts.write on the token). -->
+  <flow name="contactRoundTripFlow">
+    <set-variable variableName="email" value="#['gd-mule-munit-' ++ (now() as Number {unit: 'milliseconds'}) ++ '@example.com']"/>
+    <hubspot:create-object config-ref="HubSpot_Config" objectType="contacts"
+        properties="#[write({email: vars.email, firstname: 'GDMunit'}, 'application/json')]"/>
+    <set-variable variableName="id" value="#[payload.id]"/>
+    <hubspot:update-object config-ref="HubSpot_Config" objectType="contacts" objectId="#[vars.id]"
+        properties="#[write({firstname: 'GDMunitUpdated'}, 'application/json')]"/>
+    <hubspot:get-object config-ref="HubSpot_Config" objectType="contacts" objectId="#[vars.id]" properties="firstname,email"/>
+    <set-variable variableName="found" value="#[payload.properties.firstname]"/>
+    <hubspot:delete-object config-ref="HubSpot_Config" objectType="contacts" objectId="#[vars.id]"/>
+    <set-payload value="#[vars.found]"/>
+  </flow>
+
+  <flow name="dotsOnlyIdFlow">
+    <hubspot:get-object config-ref="HubSpot_Config" objectType="contacts" objectId=".."/>
+  </flow>
+
   <flow name="invalidTypeFlow">
     <hubspot:list-objects config-ref="HubSpot_Config" objectType="../x"/>
   </flow>

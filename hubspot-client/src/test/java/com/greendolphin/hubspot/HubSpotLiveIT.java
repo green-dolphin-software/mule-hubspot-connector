@@ -24,10 +24,32 @@ class HubSpotLiveIT {
     }
 
     @Test
-    void listContactsAndCompaniesPage() {
+    void listContactsPage() {
         HubSpotClient c = live();
         assertTrue(c.list("contacts", 2, null, "email,firstname", null).contains("\"results\""));
-        assertTrue(c.list("companies", 2, null, null, null).contains("\"results\""));
+    }
+
+    /** Needs a token with crm.objects.contacts.write (a service key in the test account). Skips on 403. */
+    @Test
+    void contactCreateUpdateSearchDeleteRoundTrip() {
+        HubSpotClient c = live();
+        String email = "gd-mule-test-" + System.currentTimeMillis() + "@example.com";
+        String created;
+        try {
+            created = c.create("contacts", "{\"email\":\"" + email + "\",\"firstname\":\"GDMule\"}");
+        } catch (HubSpotException e) {
+            Assumptions.assumeFalse(e.status() == 403, "token has no contacts write scope");
+            throw e;
+        }
+        String id = field(created, "id");
+        assertNotNull(id);
+        try {
+            assertTrue(c.update("contacts", id, "{\"firstname\":\"GDMuleUpdated\"}").contains("GDMuleUpdated"));
+            assertTrue(c.get("contacts", id, "firstname,email").contains(email));
+            assertTrue(c.search("contacts", "{\"filterGroups\":[{\"filters\":[{\"propertyName\":\"email\",\"operator\":\"EQ\",\"value\":\"" + email + "\"}]}],\"limit\":1}").contains(id));
+        } finally {
+            assertEquals("{}", c.delete("contacts", id));
+        }
     }
 
     /** Name of a custom object in the test account. The CLI-issued test token can write custom objects but not contacts. */

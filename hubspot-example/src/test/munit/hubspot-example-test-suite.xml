@@ -24,6 +24,21 @@
     </munit:execution>
   </munit:test>
 
+  <munit:test name="contact-round-trip-creates-updates-reads-and-archives-in-real-hubspot">
+    <munit:execution>
+      <flow-ref name="contactRoundTripFlow"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[payload]" is="#[MunitTools::equalTo('GDMunitUpdated')]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="dots-only-object-id-raises-HUBSPOT-CLIENT" expectedErrorType="HUBSPOT:CLIENT">
+    <munit:execution>
+      <flow-ref name="dotsOnlyIdFlow"/>
+    </munit:execution>
+  </munit:test>
+
   <munit:test name="invalid-object-type-raises-HUBSPOT-CLIENT" expectedErrorType="HUBSPOT:CLIENT">
     <munit:execution>
       <flow-ref name="invalidTypeFlow"/>

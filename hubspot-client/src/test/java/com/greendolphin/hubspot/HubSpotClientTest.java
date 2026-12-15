@@ -101,6 +101,42 @@ class HubSpotClientTest {
     }
 
     @Test
+    void dotOnlyValuesAndSneakyPathsAreRejected() {
+        HubSpotClient c = client();
+        assertThrows(HubSpotException.class, () -> c.get("..", "1", null));
+        assertThrows(HubSpotException.class, () -> c.get(".", "1", null));
+        assertThrows(HubSpotException.class, () -> c.get("contacts", "..", null));
+        assertThrows(HubSpotException.class, () -> c.delete("contacts", "."));
+        assertThrows(HubSpotException.class, () -> c.raw("GET", "/crm/%2e%2e/x", null));
+        assertThrows(HubSpotException.class, () -> c.raw("GET", "/crm/./x", null));
+        assertTrue(seen.isEmpty());
+    }
+
+    @Test
+    void baseUrlMustBeHttpsExceptLocalhost() {
+        assertThrows(HubSpotException.class, () -> new HubSpotClient("http://api.hubapi.com", TOKEN));
+        assertThrows(HubSpotException.class, () -> new HubSpotClient("ftp://example.com", TOKEN));
+        assertThrows(HubSpotException.class, () -> new HubSpotClient("https://user:pw@api.hubapi.com", TOKEN));
+        assertThrows(HubSpotException.class, () -> new HubSpotClient("http://localhost.evil.com", TOKEN));
+        new HubSpotClient("https://api.hubapi.com", TOKEN);
+        new HubSpotClient("http://localhost:8080", TOKEN);
+        new HubSpotClient(null, TOKEN);
+    }
+
+    @Test
+    void propertiesAreParsedAsRealJson() {
+        HubSpotClient c = client();
+        assertThrows(HubSpotException.class, () -> c.create("contacts", "{\"a\":1} trailing {\"b\":2}"));
+        assertThrows(HubSpotException.class, () -> c.create("contacts", "{\"a\":1},{\"b\":2}"));
+        assertThrows(HubSpotException.class, () -> c.create("contacts", "{not json}"));
+        assertThrows(HubSpotException.class, () -> c.update("contacts", "1", "{\"a\":"));
+        assertThrows(HubSpotException.class, () -> c.search("contacts", "[1]"));
+        assertTrue(seen.isEmpty());
+        assertTrue(c.create("contacts", " { \"email\" : \"a@example.com\" } ").contains("99"));
+        assertTrue(seen.get(0).endsWith("{\"properties\":{\"email\":\"a@example.com\"}}"), seen.get(0));
+    }
+
+    @Test
     void throttledOnceIsRetriedOnce() {
         throttleFirst = 1;
         retryAfter = "1";

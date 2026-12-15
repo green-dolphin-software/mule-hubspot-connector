@@ -31,11 +31,11 @@ Connection `hubspot:access-token-connection`: a private app access token (or an 
 
 ## How it was tested
 
-- 6 unit tests on a local mock server (verbs, bodies, validation, retry, error mapping, no leaks).
-- 3 live tests against a HubSpot developer test account: list contacts and companies, a full create / get / update / list / search / delete round trip on a custom object, and a bad token giving an auth error.
-- A MUnit suite run in a real Mule 4.6 runtime against the same account: list contacts returns a results array, an unknown record raises `HUBSPOT:NOT_FOUND`, an invalid object type raises `HUBSPOT:CLIENT`.
+- 10 unit tests on a local mock server (verbs, bodies, validation, retry, error mapping, no leaks, dot-only ids and types, sneaky paths, https-only base URL, real JSON parsing of properties).
+- 4 live tests against a HubSpot developer test account (service key): list contacts, a full create / update / get / search / delete round trip on contacts, the same on a custom object, and a bad token giving an auth error.
+- A MUnit suite run in a real Mule 4.6 runtime against the same account (5 tests): list contacts, a contact create / update / read / archive round trip, an unknown record raises `HUBSPOT:NOT_FOUND`, a dots-only id and an invalid object type raise `HUBSPOT:CLIENT`.
 
-Known limit: the test token we had can write custom objects but not contacts, so create/update on contacts is covered by the mock tests only. They use the same code path as the custom-object round trip.
+Safety checks: object types and ids made only of dots are rejected (no path changes), the base URL must be https (plain http only for localhost), and `properties` / `searchBody` must be one real JSON object.
 
 ```
 mvn -f hubspot-client/pom.xml install
