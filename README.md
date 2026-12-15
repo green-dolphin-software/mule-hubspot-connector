@@ -2,7 +2,7 @@
 
 A free Mule 4 connector module for the HubSpot CRM API: list, get, search, create, update and delete (archive) records of any object type, by Green Dolphin Software.
 
-I found no general Mule 4 HubSpot connector on Exchange (searched 2026-12-14). MuleSoft has a HubSpot connector for Composer, and CData sells a driver. This module is for Mule 4.6 or later (Java 17). Not affiliated with or endorsed by HubSpot or MuleSoft.
+We found no general Mule 4 HubSpot connector on Exchange (searched 2026-12-14). MuleSoft has a HubSpot connector for Composer, and CData sells a driver. This module is for Mule 4.6 or later (Java 17). Not affiliated with or endorsed by HubSpot or MuleSoft.
 
 ## Install
 
