@@ -25,8 +25,13 @@ public class HubSpotConnectionProvider implements CachedConnectionProvider<HubSp
     private String baseUrl;
 
     @Override
-    public HubSpotConnection connect() {
-        return new HubSpotConnection(new HubSpotClient(baseUrl, accessToken));
+    public HubSpotConnection connect() throws org.mule.runtime.api.connection.ConnectionException {
+        try {
+            return new HubSpotConnection(new HubSpotClient(baseUrl, accessToken));
+        } catch (HubSpotException e) {
+            // Own message only (no token); thrown as a connection failure so Mule reports it as such.
+            throw new org.mule.runtime.api.connection.ConnectionException(e.getMessage());
+        }
     }
 
     @Override
@@ -37,10 +42,13 @@ public class HubSpotConnectionProvider implements CachedConnectionProvider<HubSp
     @Override
     public ConnectionValidationResult validate(HubSpotConnection connection) {
         try {
+            // Any answer other than "token rejected" proves the token is valid. A token without the contacts scope
+            // (for example a deals-only token) gets 403 here and must still pass.
             connection.client().list("contacts", 1, null, null, null);
             return ConnectionValidationResult.success();
         } catch (HubSpotException e) {
-            return ConnectionValidationResult.failure("HubSpot check failed (HTTP " + e.status() + ")", e);
+            if (e.status() == 403 || e.status() == 404) return ConnectionValidationResult.success();
+            return ConnectionValidationResult.failure("HubSpot check failed (HTTP " + e.status() + ")", new Exception("HubSpot check failed"));
         }
     }
 }

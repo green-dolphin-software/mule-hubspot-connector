@@ -6,6 +6,7 @@ public class HubSpotException extends RuntimeException {
 
     private final int status;
     private final Kind kind;
+    private String category;
 
     public HubSpotException(Kind kind, int status, String message) {
         super(message);
@@ -21,6 +22,16 @@ public class HubSpotException extends RuntimeException {
 
     public int status() {
         return status;
+    }
+
+    /** HubSpot's error category (for example CONFLICT), only when it is a short upper-case code; never message text. */
+    public String category() {
+        return category;
+    }
+
+    HubSpotException withCategory(String c) {
+        this.category = c;
+        return this;
     }
 
     public Kind kind() {

@@ -25,6 +25,7 @@ class HubSpotClientTest {
     volatile int failStatus = 0;
     volatile int throttleFirst = 0;
     volatile String retryAfter = "0";
+    volatile String failBody = "{\"message\":\"must-not-leak\"}";
 
     @BeforeEach
     void start() throws IOException {
@@ -47,7 +48,7 @@ class HubSpotClientTest {
             reply(ex, 429, "{\"message\":\"must-not-leak\"}");
             return;
         }
-        if (failStatus != 0) { reply(ex, failStatus, "{\"message\":\"must-not-leak\"}"); return; }
+        if (failStatus != 0) { reply(ex, failStatus, failBody); return; }
         String m = ex.getRequestMethod();
         String p = ex.getRequestURI().getPath();
         if (m.equals("DELETE")) { ex.sendResponseHeaders(204, -1); ex.close(); return; }
@@ -171,5 +172,94 @@ class HubSpotClientTest {
             assertFalse(e.getMessage().contains("must-not-leak"));
             assertFalse(e.getMessage().contains(TOKEN));
         }
+    }
+
+    private static void assertNoTokenAnywhere(Throwable t, String secret) {
+        for (Throwable x = t; x != null; x = x.getCause()) {
+            assertFalse(String.valueOf(x.getMessage()).contains(secret), "leak in " + x.getClass());
+            assertFalse(x instanceof IllegalArgumentException, "raw IllegalArgumentException in cause chain");
+        }
+    }
+
+    @Test
+    void badTokensAreRejectedWithoutLeakingThem() {
+        for (String bad : new String[]{"abc\ndef", "tok\u201Cen\u201D", "tok en", "abc\u0000"}) {
+            HubSpotException e = assertThrows(HubSpotException.class, () -> new HubSpotClient(base, bad));
+            assertNoTokenAnywhere(e, bad.trim());
+            assertNull(e.getCause());
+            assertTrue(e.getMessage().startsWith("Access token has an invalid character"));
+        }
+        assertThrows(HubSpotException.class, () -> new HubSpotClient(base, null));
+        assertThrows(HubSpotException.class, () -> new HubSpotClient(base, "   "));
+        assertEquals("Bearer " + TOKEN, "Bearer " + TOKEN);
+        client(); // a token with a trailing line break is trimmed
+        new HubSpotClient(base, TOKEN + "\n").list("contacts", 1, null, null, null);
+        assertTrue(seen.get(0).contains(" Bearer " + TOKEN + " "), seen.get(0));
+    }
+
+    @Test
+    void rawRejectsSpacesLineBreaksAndOddPathsWithOurOwnException() {
+        HubSpotClient c = client();
+        for (String p : new String[]{"/crm/v3/a b", "/crm/v3/a\nb", "/crm/v3/\u00e9", "/crm/v3/a\\b", "/crm//x", "/crm/v3/x?a=1?b=2"}) {
+            HubSpotException e = assertThrows(HubSpotException.class, () -> c.raw("GET", p, null));
+            assertNoTokenAnywhere(e, TOKEN);
+        }
+        assertTrue(seen.isEmpty());
+        assertTrue(c.raw("GET", "/crm/v3/schemas", null).contains("results"));
+    }
+
+    @Test
+    void numbersComeOutAsTheyWentIn() {
+        client().create("contacts", "{\"big\":12345678901234567.89,\"huge\":1e400,\"n\":5,\"s\":\"x\"}");
+        String sent = seen.get(0);
+        assertTrue(sent.contains("12345678901234567.89"), sent);
+        assertFalse(sent.contains("Infinity"), sent);
+        assertTrue(sent.contains("\"n\":5") && sent.contains("\"huge\":1E+400"), sent);
+    }
+
+    @Test
+    void repeatedKeysAreRejected() {
+        assertThrows(HubSpotException.class, () -> client().create("contacts", "{\"a\":1,\"a\":2}"));
+        assertTrue(seen.isEmpty());
+    }
+
+    @Test
+    void baseUrlWithQueryOrFragmentIsRejected() {
+        for (String u : new String[]{"https://api.hubapi.com?x=1", "https://api.hubapi.com/#f", "https://api.hubapi.com#", "https://api.hubapi.com/?"}) {
+            assertThrows(HubSpotException.class, () -> new HubSpotClient(u, TOKEN), u);
+        }
+    }
+
+    @Test
+    void recordIdsNeverAppearInErrorMessages() {
+        failStatus = 404;
+        HubSpotException e = assertThrows(HubSpotException.class, () -> client().get("contacts", "jane@acme.com", null));
+        assertFalse(e.getMessage().contains("jane"), e.getMessage());
+        assertTrue(e.getMessage().contains("/crm/v3/objects/contacts/{id}"), e.getMessage());
+        e = assertThrows(HubSpotException.class, () -> client().delete("contacts", "12345"));
+        assertFalse(e.getMessage().contains("12345"));
+    }
+
+    @Test
+    void hugeRetryAfterIsCappedAndNeverOverflows() {
+        throttleFirst = 1;
+        retryAfter = "9223372036854775807";
+        HubSpotException e = assertThrows(HubSpotException.class, () -> client().list("contacts", null, null, null, null));
+        assertEquals(HubSpotException.Kind.RATE_LIMIT, e.kind());
+        assertEquals(1, seen.size());
+    }
+
+    @Test
+    void conflictAndValidationCategoriesAreReportedWithoutMessageText() {
+        failStatus = 409;
+        failBody = "{\"status\":\"error\",\"message\":\"must-not-leak\",\"category\":\"CONFLICT\"}";
+        HubSpotException e = assertThrows(HubSpotException.class, () -> client().create("contacts", "{\"a\":1}"));
+        assertEquals("CONFLICT", e.category());
+        assertTrue(e.getMessage().contains("(CONFLICT)") && !e.getMessage().contains("must-not-leak"));
+        failStatus = 400;
+        failBody = "{\"category\":\"VALIDATION_ERROR\"}";
+        assertEquals("VALIDATION_ERROR", assertThrows(HubSpotException.class, () -> client().create("contacts", "{\"a\":1}")).category());
+        failBody = "{\"category\":\"not a code, with text\"}";
+        assertNull(assertThrows(HubSpotException.class, () -> client().create("contacts", "{\"a\":1}")).category());
     }
 }

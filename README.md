@@ -2,7 +2,28 @@
 
 A free Mule 4 connector module for the HubSpot CRM API: list, get, search, create, update and delete (archive) records of any object type, by Green Dolphin Software.
 
-Exchange has only an older "HubSpot Connector - Mule 3". This module is for Mule 4.6 or later (Java 17). Not affiliated with or endorsed by HubSpot or MuleSoft.
+I found no general Mule 4 HubSpot connector on Exchange (searched 2026-12-14). MuleSoft has a HubSpot connector for Composer, and CData sells a driver. This module is for Mule 4.6 or later (Java 17). Not affiliated with or endorsed by HubSpot or MuleSoft.
+
+## Install
+
+Download `mule-hubspot-connector-0.1.0-mule-plugin.jar` and `mule-hubspot-connector-0.1.0.pom` from the release and put them in your local Maven repository (the client code is packed inside the jar):
+
+```
+mvn install:install-file -Dfile=mule-hubspot-connector-0.1.0-mule-plugin.jar -DpomFile=mule-hubspot-connector-0.1.0.pom -Dclassifier=mule-plugin -Dpackaging=jar
+```
+
+Then add it to your Mule app's `pom.xml`:
+
+```xml
+<dependency>
+  <groupId>ai.greendolphin.connectors</groupId>
+  <artifactId>mule-hubspot-connector</artifactId>
+  <version>0.1.0</version>
+  <classifier>mule-plugin</classifier>
+</dependency>
+```
+
+The connector's parent is not in Maven Central: add `https://repository.mulesoft.org/releases/` as a repository and as a plugin repository in your Maven `settings.xml`.
 
 ## Operations
 
@@ -17,7 +38,7 @@ Exchange has only an older "HubSpot Connector - Mule 3". This module is for Mule
 
 `objectType` is `contacts`, `companies`, `deals`, `tickets` or the name of a custom object. Results are HubSpot's JSON; page with `paging.next.after`. A 429 is retried once when HubSpot's `Retry-After` is 10 seconds or less.
 
-Connection `hubspot:access-token-connection`: a private app access token (or an OAuth access token) and an optional base URL. Typed errors: `HUBSPOT:AUTH`, `RATE_LIMIT`, `NOT_FOUND`, `CLIENT`, `SERVER`, `CONNECTIVITY`. Error messages never contain the token or HubSpot's response body.
+Connection `hubspot:access-token-connection`: a private app access token (or an OAuth access token) and an optional base URL. Typed errors: `HUBSPOT:AUTH`, `RATE_LIMIT`, `NOT_FOUND`, `CLIENT`, `SERVER`, `CONNECTIVITY`. Error messages never contain the token, the record id or HubSpot's response text. For HTTP 400 and 409 the message adds HubSpot's error category when it is a short code (for example `CONFLICT` or `VALIDATION_ERROR`). The token is trimmed, and a missing token or one with characters other than printable ASCII is refused when connecting.
 
 ```xml
 <hubspot:config name="HubSpot_Config">
@@ -31,11 +52,13 @@ Connection `hubspot:access-token-connection`: a private app access token (or an 
 
 ## How it was tested
 
-- 10 unit tests on a local mock server (verbs, bodies, validation, retry, error mapping, no leaks, dot-only ids and types, sneaky paths, https-only base URL, real JSON parsing of properties).
+- 17 unit tests on a local mock server: verbs, bodies, validation, retry, error mapping, no leaks (message and cause chain, including bad tokens with line breaks or curly quotes), dot-only ids and types, odd paths, https-only base URL (no `?` or `#`), real JSON parsing of properties (extra fields, repeated keys, numbers such as `12345678901234567.89` and `1e400` sent as they came in), a huge `Retry-After`, record ids never shown in messages, HubSpot's error category for 400 and 409.
 - 4 live tests against a HubSpot developer test account (service key): list contacts, a full create / update / get / search / delete round trip on contacts, the same on a custom object, and a bad token giving an auth error.
 - A MUnit suite run in a real Mule 4.6 runtime against the same account (5 tests): list contacts, a contact create / update / read / archive round trip, an unknown record raises `HUBSPOT:NOT_FOUND`, a dots-only id and an invalid object type raise `HUBSPOT:CLIENT`.
 
-Safety checks: object types and ids made only of dots are rejected (no path changes), the base URL must be https (plain http only for localhost), and `properties` / `searchBody` must be one real JSON object.
+Safety checks: object types and ids made only of dots are rejected (no path changes), the base URL must be https (plain http only for localhost), and `properties` / `searchBody` must be one real JSON object with no repeated keys. The connection test treats a token without the contacts scope as valid (a deals-only token passes).
+
+Build from source:
 
 ```
 mvn -f hubspot-client/pom.xml install

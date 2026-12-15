@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 public class HubSpotClient {
     public static final String DEFAULT_BASE_URL = "https://api.hubapi.com";
     private static final Pattern OBJECT_TYPE = Pattern.compile("[A-Za-z0-9_.-]{1,64}");
+    private static final Pattern RAW_PATH = Pattern.compile("/[A-Za-z0-9_./,=&?:-]{0,300}");
     private static final Pattern OBJECT_ID = Pattern.compile("[A-Za-z0-9_.@-]{1,128}");
 
     private final String baseUrl;
@@ -35,7 +36,7 @@ public class HubSpotClient {
         String b = baseUrl == null || baseUrl.isBlank() ? DEFAULT_BASE_URL : baseUrl.strip();
         checkBaseUrl(b);
         this.baseUrl = b.endsWith("/") ? b.substring(0, b.length() - 1) : b;
-        this.token = accessToken;
+        this.token = checkToken(accessToken);
         this.maxRetryWaitMillis = maxRetryWaitMillis;
     }
 
@@ -78,7 +79,8 @@ public class HubSpotClient {
 
     /** Any other HubSpot endpoint: {@code path} starts with "/" (for example /crm/v3/schemas); {@code bodyJson} may be null. */
     public String raw(String method, String path, String bodyJson) {
-        if (path == null || !path.startsWith("/") || path.contains("..") || path.contains("%") || path.contains("\\") || path.contains("//") || path.matches(".*/\\.+(/.*|\\?.*)?") || path.contains("?") && path.indexOf('?') != path.lastIndexOf('?')) {
+        if (path == null || !path.startsWith("/") || !RAW_PATH.matcher(path).matches() || path.contains("..") || path.contains("//")
+                || path.matches(".*/\\.+(/.*|\\?.*)?") || path.indexOf('?') != path.lastIndexOf('?')) {
             throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "Invalid path");
         }
         String m = method == null ? "" : method.toUpperCase(java.util.Locale.ROOT);
@@ -88,9 +90,23 @@ public class HubSpotClient {
         return send(m, path, null, bodyJson);
     }
 
+    /** Trims the token and refuses anything that is not printable ASCII; the message never contains the token. */
+    static String checkToken(String t) {
+        String v = t == null ? "" : t.strip();
+        if (v.isEmpty()) throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "Access token is missing");
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c < 0x21 || c > 0x7E) throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "Access token has an invalid character (only printable ASCII is allowed)");
+        }
+        return v;
+    }
+
     /** Only https is accepted (the token is sent on every call); plain http only for localhost testing. */
     static void checkBaseUrl(String b) {
         URI u;
+        if (b.indexOf('?') >= 0 || b.indexOf('#') >= 0) {
+            throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "Base URL must not contain ? or #");
+        }
         try { u = URI.create(b); } catch (IllegalArgumentException e) {
             throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "Invalid base URL");
         }
@@ -125,7 +141,10 @@ public class HubSpotClient {
     }
 
     private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER = new com.fasterxml.jackson.databind.ObjectMapper()
-            .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+            .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+            .setNodeFactory(com.fasterxml.jackson.databind.node.JsonNodeFactory.withExactBigDecimals(true));
 
     /** Parses the text as one real JSON object and returns it re-serialized (so nothing else can ride along). */
     private static String jsonObject(String json, String message) {
@@ -147,17 +166,25 @@ public class HubSpotClient {
             if (!q.isEmpty()) url.append('?').append(q);
         }
         for (int attempt = 0; ; attempt++) {
-            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url.toString()))
-                    .timeout(Duration.ofSeconds(60))
-                    .header("Authorization", "Bearer " + token)
-                    .header("Accept", "application/json");
-            if (body != null) b.header("Content-Type", "application/json");
-            b.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+            HttpRequest.Builder b;
+            try {
+                b = HttpRequest.newBuilder(URI.create(url.toString()))
+                        .timeout(Duration.ofSeconds(60))
+                        .header("Authorization", "Bearer " + token)
+                        .header("Accept", "application/json");
+                if (body != null) b.header("Content-Type", "application/json");
+                b.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+            } catch (IllegalArgumentException e) {
+                // Deliberately no cause and no text: the original message can contain the request URL or the token.
+                throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "HubSpot request could not be built (invalid characters)");
+            }
             HttpResponse<String> resp;
             try {
                 resp = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
             } catch (IOException e) {
                 throw new HubSpotException(HubSpotException.Kind.IO, "HubSpot " + method + " failed: " + e.getClass().getSimpleName(), e);
+            } catch (IllegalArgumentException e) {
+                throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "HubSpot request could not be sent (invalid characters)");
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new HubSpotException(HubSpotException.Kind.IO, "HubSpot " + method + " interrupted", e);
@@ -172,13 +199,31 @@ public class HubSpotClient {
             }
             if (s < 200 || s >= 300) {
                 // The body is deliberately not echoed: it can contain request details.
-                throw new HubSpotException(HubSpotException.kindFor(s), s, "HubSpot " + method + " " + path.replaceAll("/[0-9]+$", "/{id}") + " returned HTTP " + s);
+                String cat = (s == 400 || s == 409) ? category(resp.body()) : null;
+                throw new HubSpotException(HubSpotException.kindFor(s), s, "HubSpot " + method + " " + safePath(path) + " returned HTTP " + s + (cat == null ? "" : " (" + cat + ")")).withCategory(cat);
             }
             return resp.statusCode() == 204 ? "{}" : resp.body();
         }
     }
 
+    /** HubSpot's "category" (for example CONFLICT) only when it is a short upper-case code; no message text. */
+    private static String category(String body) {
+        try {
+            com.fasterxml.jackson.databind.JsonNode n = new com.fasterxml.jackson.databind.ObjectMapper().readTree(body);
+            String c = n == null ? null : n.path("category").asText(null);
+            return c != null && c.matches("[A-Z_]{1,40}") ? c : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Path for messages: any record id is shown as {id}, and no query string. */
+    static String safePath(String path) {
+        String p = path.contains("?") ? path.substring(0, path.indexOf('?')) : path;
+        return p.replaceAll("^(/crm/v3/objects/[^/]+)/(?!search$)[^/]+$", "$1/{id}");
+    }
+
     private static long seconds(String v) {
-        try { return Math.max(0, Long.parseLong(v.trim())); } catch (NumberFormatException e) { return 1; }
+        try { return Math.min(3600, Math.max(0, Long.parseLong(v.trim()))); } catch (NumberFormatException e) { return 1; }
     }
 }
