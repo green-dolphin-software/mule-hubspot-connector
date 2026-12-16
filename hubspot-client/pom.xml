@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>ai.greendolphin.connectors</groupId>
   <artifactId>hubspot-client</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
   <name>HubSpot client (by Green Dolphin Software)</name>
   <properties>
     <maven.compiler.release>17</maven.compiler.release>

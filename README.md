@@ -6,10 +6,10 @@ We found no general Mule 4 HubSpot connector on Exchange (searched 2026-12-14). 
 
 ## Install
 
-Download `mule-hubspot-connector-0.1.0-mule-plugin.jar` and `mule-hubspot-connector-0.1.0.pom` from the release and put them in your local Maven repository (the client code is packed inside the jar):
+Download `mule-hubspot-connector-0.1.1-mule-plugin.jar` and `mule-hubspot-connector-0.1.1.pom` from the release and put them in your local Maven repository (the client code is packed inside the jar):
 
 ```
-mvn install:install-file -Dfile=mule-hubspot-connector-0.1.0-mule-plugin.jar -DpomFile=mule-hubspot-connector-0.1.0.pom -Dclassifier=mule-plugin -Dpackaging=jar
+mvn install:install-file -Dfile=mule-hubspot-connector-0.1.1-mule-plugin.jar -DpomFile=mule-hubspot-connector-0.1.1.pom -Dclassifier=mule-plugin -Dpackaging=jar
 ```
 
 Then add it to your Mule app's `pom.xml`:
@@ -18,10 +18,12 @@ Then add it to your Mule app's `pom.xml`:
 <dependency>
   <groupId>ai.greendolphin.connectors</groupId>
   <artifactId>mule-hubspot-connector</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
   <classifier>mule-plugin</classifier>
 </dependency>
 ```
+
+**Time limit:** each request is limited to 60 seconds, including reading the reply, and then fails with `HUBSPOT:CONNECTIVITY`. The limit applies separately to the one retry after a 429, so an operation that is retried can take up to about 130 seconds. A create, update or delete that times out may still have been made.
 
 The connector's parent is not in Maven Central: add `https://repository.mulesoft.org/releases/` as a repository and as a plugin repository in your Maven `settings.xml`.
 
@@ -52,7 +54,7 @@ Connection `hubspot:access-token-connection`: a private app access token (or an 
 
 ## How it was tested
 
-- 18 unit tests on a local mock server: verbs, bodies, validation, retry, error mapping, no leaks (message and cause chain, including bad tokens with line breaks or curly quotes), dot-only ids and types, odd paths, https-only base URL (no `?` or `#`), real JSON parsing of properties (extra fields, repeated keys, numbers such as `12345678901234567.89` and `1e400` sent as they came in), a huge `Retry-After`, record ids never shown in messages, HubSpot's error category for 400 and 409, network errors with no cause attached.
+- 19 unit tests on a local mock server: a reply that stalls halfway, verbs, bodies, validation, retry, error mapping, no leaks (message and cause chain, including bad tokens with line breaks or curly quotes), dot-only ids and types, odd paths, https-only base URL (no `?` or `#`), real JSON parsing of properties (extra fields, repeated keys, numbers such as `12345678901234567.89` and `1e400` sent as they came in), a huge `Retry-After`, record ids never shown in messages, HubSpot's error category for 400 and 409, network errors with no cause attached.
 - 4 live tests against a HubSpot developer test account (service key): list contacts, a full create / update / get / search / delete round trip on contacts, the same on a custom object, and a bad token giving an auth error.
 - A MUnit suite run in a real Mule 4.6 runtime against the same account (5 tests): list contacts, a contact create / update / read / archive round trip, an unknown record raises `HUBSPOT:NOT_FOUND`, a dots-only id and an invalid object type raise `HUBSPOT:CLIENT`.
 

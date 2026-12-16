@@ -1,6 +1,5 @@
 package com.greendolphin.hubspot;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -8,6 +7,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -25,6 +28,7 @@ public class HubSpotClient {
 
     private final String baseUrl;
     private final String token;
+    private Duration callTimeout = Duration.ofSeconds(60);
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private final long maxRetryWaitMillis;
 
@@ -91,6 +95,12 @@ public class HubSpotClient {
     }
 
     /** Trims the token and refuses anything that is not printable ASCII; the message never contains the token. */
+    /** @param callTimeout limit for one call, including reading the reply body */
+    HubSpotClient(String baseUrl, String token, Duration callTimeout) {
+        this(baseUrl, token, 10_000);
+        this.callTimeout = callTimeout;
+    }
+
     static String checkToken(String t) {
         String v = t == null ? "" : t.strip();
         if (v.isEmpty()) throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "Access token is missing");
@@ -169,7 +179,7 @@ public class HubSpotClient {
             HttpRequest.Builder b;
             try {
                 b = HttpRequest.newBuilder(URI.create(url.toString()))
-                        .timeout(Duration.ofSeconds(60))
+                        .timeout(callTimeout)
                         .header("Authorization", "Bearer " + token)
                         .header("Accept", "application/json");
                 if (body != null) b.header("Content-Type", "application/json");
@@ -180,9 +190,17 @@ public class HubSpotClient {
             }
             HttpResponse<String> resp;
             try {
-                resp = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
-            } catch (IOException e) {
-                throw new HubSpotException(HubSpotException.Kind.IO, -1, "HubSpot " + method + " failed: " + e.getClass().getSimpleName());
+                // The request timeout stops counting once headers arrive, so the whole attempt, body included, is limited here.
+                CompletableFuture<HttpResponse<String>> call = http.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString());
+                try {
+                    resp = call.get(callTimeout.toMillis(), TimeUnit.MILLISECONDS);
+                } catch (TimeoutException | InterruptedException e) {
+                    call.cancel(true);
+                    if (e instanceof InterruptedException) throw (InterruptedException) e;
+                    throw new HubSpotException(HubSpotException.Kind.IO, -1, "HubSpot " + method + " timed out");
+                }
+            } catch (ExecutionException e) {
+                throw new HubSpotException(HubSpotException.Kind.IO, -1, "HubSpot " + method + " failed: " + e.getCause().getClass().getSimpleName());
             } catch (IllegalArgumentException e) {
                 throw new HubSpotException(HubSpotException.Kind.CLIENT, 0, "HubSpot request could not be sent (invalid characters)");
             } catch (InterruptedException e) {

@@ -27,6 +27,36 @@ class HubSpotClientTest {
     volatile String retryAfter = "0";
     volatile String failBody = "{\"message\":\"must-not-leak\"}";
 
+    @org.junit.jupiter.api.Test
+    void aReplyThatStallsInTheBodyTimesOut() throws Exception {
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        com.sun.net.httpserver.HttpServer stalled = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stalled.createContext("/", ex -> {
+            ex.getRequestBody().readAllBytes();
+            ex.sendResponseHeaders(200, 1000);
+            ex.getResponseBody().write("{".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            ex.getResponseBody().flush();
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            ex.close();
+        });
+        stalled.start();
+        try {
+            HubSpotClient c = new HubSpotClient("http://127.0.0.1:" + stalled.getAddress().getPort(), "stall-test-key", java.time.Duration.ofSeconds(2));
+            HubSpotException e = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(15), () ->
+                    org.junit.jupiter.api.Assertions.assertThrows(HubSpotException.class, () -> c.list("contacts", null, null, null, null)));
+            org.junit.jupiter.api.Assertions.assertEquals(HubSpotException.Kind.IO, e.kind());
+            org.junit.jupiter.api.Assertions.assertNull(e.getCause());
+            org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("timed out"));
+        } finally {
+            release.countDown();
+            stalled.stop(0);
+        }
+    }
+
     @BeforeEach
     void start() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
