@@ -1,8 +1,19 @@
 # HubSpot for Mule 4
 
-A free Mule 4 connector module for the HubSpot CRM API: list, get, search, create, update and delete (archive) records of any object type, by Green Dolphin Software.
+<img src="assets/icon.svg" alt="" width="96">
 
-We found no general Mule 4 HubSpot connector on Exchange (searched 2026-12-14). MuleSoft has a HubSpot connector for Composer, and CData sells a driver. This module is for Mule 4.6 or later (Java 17). Not affiliated with or endorsed by HubSpot or MuleSoft.
+A free Mule 4 connector module for the HubSpot CRM API: list, get, search, create, update and delete (archive) records of any object type.
+
+by Green Dolphin Software
+
+We found no general Mule 4 HubSpot connector on Exchange (searched 2026-12-14). MuleSoft has a HubSpot connector for Composer, and CData sells a driver. Not affiliated with or endorsed by HubSpot or MuleSoft.
+
+## What it does
+
+- **Does:** reads and writes HubSpot CRM v3 objects (contacts, companies, deals, tickets or a custom object by name) from a Mule flow. Every operation returns HubSpot's JSON.
+- **For:** Mule developers who need HubSpot records in an integration.
+- **Needs:** Mule 4.6 or later (Java 17), and a HubSpot private app access token (or an OAuth access token).
+- **Does not:** associations, batch endpoints, webhooks, or an OAuth authorization-code connection (planned for later). It cannot list archived records.
 
 ## Install
 
@@ -27,30 +38,95 @@ Then add it to your Mule app's `pom.xml`:
 
 The connector's parent is not in Maven Central: add `https://repository.mulesoft.org/releases/` as a repository and as a plugin repository in your Maven `settings.xml`.
 
+## Setup
+
+Add a config with the `hubspot:access-token-connection`:
+
+| Field | Required | Meaning |
+|---|---|---|
+| `accessToken` | yes | HubSpot private app access token, or an OAuth access token. Sent as a Bearer token on every call. It is trimmed; a missing token, or one with characters other than printable ASCII, is refused when connecting. |
+| `baseUrl` | no, default `https://api.hubapi.com` | HubSpot API address. Must be https (plain http only for localhost testing), with no `?` or `#`. |
+
+Where to get the token: in HubSpot, create a private app (Settings, Integrations, Private Apps) and copy its access token. Keep it in secure properties or an environment variable, never in the XML or in source control.
+
+Scopes: the token needs the HubSpot CRM scopes for the object types and actions you use, for example `crm.objects.contacts.read` to list, get and search contacts and `crm.objects.contacts.write` to create, update and archive them (same pattern for companies, deals and so on). The smallest set is read for read-only flows, plus write only if you create, update or delete. The connection test accepts a token without the contacts scope (a deals-only token passes).
+
 ## Operations
 
-| Operation | HubSpot call |
-|---|---|
-| `hubspot:list-objects` | `GET /crm/v3/objects/{objectType}` (limit, after, properties) |
-| `hubspot:get-object` | `GET /crm/v3/objects/{objectType}/{id}` |
-| `hubspot:search-objects` | `POST /crm/v3/objects/{objectType}/search` (HubSpot's search JSON) |
-| `hubspot:create-object` | `POST /crm/v3/objects/{objectType}` (properties as a JSON object) |
-| `hubspot:update-object` | `PATCH /crm/v3/objects/{objectType}/{id}` |
-| `hubspot:delete-object` | `DELETE /crm/v3/objects/{objectType}/{id}` (HubSpot archives the record) |
+All operations take `objectType` (`contacts`, `companies`, `deals`, `tickets` or a custom object name: 1 to 64 letters, digits, `_`, `.` or `-`, not only dots). `objectId` is 1 to 128 letters, digits, `_`, `.`, `@` or `-`, not only dots. Each operation returns HubSpot's JSON as the payload.
 
-`objectType` is `contacts`, `companies`, `deals`, `tickets` or the name of a custom object. Results are HubSpot's JSON; page with `paging.next.after`. A 429 is retried once when HubSpot's `Retry-After` is 10 seconds or less.
+### `hubspot:list-objects` (`GET /crm/v3/objects/{objectType}`)
 
-Connection `hubspot:access-token-connection`: a private app access token (or an OAuth access token) and an optional base URL. Typed errors: `HUBSPOT:AUTH`, `RATE_LIMIT`, `NOT_FOUND`, `CLIENT`, `SERVER`, `CONNECTIVITY`. Error messages never contain the token, the record id or HubSpot's response text. For HTTP 400 and 409 the message adds HubSpot's error category when it is a short code (for example `CONFLICT` or `VALIDATION_ERROR`). The token is trimmed, and a missing token or one with characters other than printable ASCII is refused when connecting.
+| Input | Type | Required | Notes |
+|---|---|---|---|
+| `objectType` | string | yes | |
+| `limit` | integer | no | Page size; HubSpot's own maximum applies |
+| `after` | string | no | Cursor from `paging.next.after` of the previous page |
+| `properties` | string | no | Comma-separated property names to return |
+
+Output (one page): `{"results":[{"id":"101","properties":{"email":"a@example.com","firstname":"Ann"}}],"paging":{"next":{"after":"102"}}}`. `paging` is absent on the last page.
+
+### `hubspot:get-object` (`GET /crm/v3/objects/{objectType}/{id}`)
+
+Inputs: `objectType`, `objectId` (required), `properties` (optional, comma-separated). Output: `{"id":"101","properties":{"email":"a@example.com"}}`.
+
+### `hubspot:search-objects` (`POST /crm/v3/objects/{objectType}/search`)
+
+Inputs: `objectType` and `searchBody` (both required). `searchBody` is HubSpot's search JSON (`filterGroups`, `query`, `properties`, `limit`, `after`, `sorts`). It must be one JSON object with no repeated keys. Output: `{"total":1,"results":[{"id":"101","properties":{...}}]}`.
+
+### `hubspot:create-object` (`POST /crm/v3/objects/{objectType}`)
+
+Inputs: `objectType` and `properties` (both required). `properties` is a JSON object such as `{"email":"a@example.com"}`; the connector wraps it as `{"properties":...}`. Numbers are sent exactly as given. Output: the new record, `{"id":"101","properties":{...}}`.
+
+### `hubspot:update-object` (`PATCH /crm/v3/objects/{objectType}/{id}`)
+
+Inputs: `objectType`, `objectId`, `properties` (all required; same JSON rules as create). Output: the updated record.
+
+### `hubspot:delete-object` (`DELETE /crm/v3/objects/{objectType}/{id}`)
+
+Inputs: `objectType`, `objectId` (required). HubSpot archives the record (it can be restored within 90 days). Output: `{}` (HubSpot answers 204 with no body).
+
+## Example
 
 ```xml
 <hubspot:config name="HubSpot_Config">
   <hubspot:access-token-connection accessToken="${secure::hubspot.token}"/>
 </hubspot:config>
 
+<flow name="contactRoundTrip">
+  <hubspot:create-object config-ref="HubSpot_Config" objectType="contacts"
+      properties="#[write({email: 'test@example.com', firstname: 'Test'}, 'application/json')]"/>
+  <set-variable variableName="id" value="#[payload.id]"/>
+  <hubspot:update-object config-ref="HubSpot_Config" objectType="contacts" objectId="#[vars.id]"
+      properties="#[write({firstname: 'Updated'}, 'application/json')]"/>
+  <hubspot:get-object config-ref="HubSpot_Config" objectType="contacts" objectId="#[vars.id]" properties="firstname,email"/>
+  <hubspot:delete-object config-ref="HubSpot_Config" objectType="contacts" objectId="#[vars.id]"/>
+</flow>
+
 <flow name="recentContacts">
   <hubspot:list-objects config-ref="HubSpot_Config" objectType="contacts" limit="20" properties="email,firstname"/>
 </flow>
 ```
+
+## Errors and fixes
+
+| Error | Cause | What to do |
+|---|---|---|
+| `HUBSPOT:AUTH` | HTTP 401 or 403: token wrong, expired or missing a scope | Check the token and add the needed scope to the private app |
+| `HUBSPOT:RATE_LIMIT` | HTTP 429 (after the one retry, or Retry-After over 10 s) | Slow down and retry later |
+| `HUBSPOT:NOT_FOUND` | HTTP 404: unknown record or object type | Check the id and object type |
+| `HUBSPOT:CLIENT` | Other 4xx (for example 400 or 409), or input refused before sending: bad object type or id, properties or search body not one JSON object, bad token characters, bad base URL | Fix the input. For 400 and 409 the message adds HubSpot's category when it is a short code (such as `VALIDATION_ERROR` or `CONFLICT`) |
+| `HUBSPOT:SERVER` | HTTP 5xx from HubSpot | Retry later |
+| `HUBSPOT:CONNECTIVITY` | Network failure, or the call took over 60 seconds | Check the network; a timed-out create, update or delete may still have been made, so check before repeating |
+
+Error messages never contain the token, the record id or HubSpot's response text.
+
+## Limits and privacy
+
+- Each request is limited to 60 seconds, including reading the reply, then fails with `HUBSPOT:CONNECTIVITY`. Connecting has a 10 second limit.
+- A 429 is retried once when HubSpot's `Retry-After` is 10 seconds or less (1 second if the header is missing). The limit applies separately to the retry, so a retried operation can take up to about 130 seconds.
+- Page size and rate limits are HubSpot's; the connector adds none of its own.
+- Privacy: the connector sends your token and request data only to the base URL (HubSpot by default). It stores nothing and has no telemetry.
 
 ## How it was tested
 
@@ -69,6 +145,11 @@ mvn -f hubspot-example/pom.xml test        # live: set GD_HS_TOKEN in the enviro
 ```
 
 Needs JDK 17 and Maven 3.9.
+
+## Versions and support
+
+- 0.1.1: current release (see Install).
+- Support: https://greendolphin.ai/contact
 
 ---
 **Built by [Green Dolphin Software](https://greendolphin.ai)** - we build integrations and plugins for Salesforce, MuleSoft and the tools around them.
