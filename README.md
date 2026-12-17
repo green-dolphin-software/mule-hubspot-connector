@@ -19,10 +19,10 @@ We found no general Mule 4 HubSpot connector on Exchange (searched 2026-12-14). 
 
 ## Install
 
-Download `mule-hubspot-connector-0.1.1-mule-plugin.jar` and `mule-hubspot-connector-0.1.1.pom` from the [release](https://github.com/green-dolphin-software/mule-hubspot-connector/releases/latest) and put them in your local Maven repository (the client code is packed inside the jar):
+Download `mule-hubspot-connector-0.1.2-mule-plugin.jar` and `mule-hubspot-connector-0.1.2.pom` from the [release](https://github.com/green-dolphin-software/mule-hubspot-connector/releases/latest) and put them in your local Maven repository (the client code is packed inside the jar):
 
 ```
-mvn install:install-file -Dfile=mule-hubspot-connector-0.1.1-mule-plugin.jar -DpomFile=mule-hubspot-connector-0.1.1.pom -Dclassifier=mule-plugin -Dpackaging=jar
+mvn install:install-file -Dfile=mule-hubspot-connector-0.1.2-mule-plugin.jar -DpomFile=mule-hubspot-connector-0.1.2.pom -Dclassifier=mule-plugin -Dpackaging=jar
 ```
 
 Then add it to your Mule app's `pom.xml`:
@@ -31,7 +31,7 @@ Then add it to your Mule app's `pom.xml`:
 <dependency>
   <groupId>ai.greendolphin.connectors</groupId>
   <artifactId>mule-hubspot-connector</artifactId>
-  <version>0.1.1</version>
+  <version>0.1.2</version>
   <classifier>mule-plugin</classifier>
 </dependency>
 ```
@@ -150,7 +150,8 @@ Needs JDK 17 and Maven 3.9.
 
 ## Versions and support
 
-- 0.1.1: current release (see Install). Fixes a bug where a call could hang when the reply stalled halfway; each call is now limited to 60 seconds.
+- 0.1.2: current release (see Install). Our own icon now shows inside the connector file (Studio and the Mule tools), and the connector file carries full project details (description, MIT licence, authors, source link). No change to what the operations do.
+- 0.1.1: fixes a bug where a call could hang when the reply stalled halfway; each call is now limited to 60 seconds.
 - 0.1.0: do not use (it has the hang bug above).
 - Support: https://greendolphin.ai/contact
 
