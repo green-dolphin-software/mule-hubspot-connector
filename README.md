@@ -6,18 +6,20 @@ A free Mule 4 connector module for the HubSpot CRM API: list, get, search, creat
 
 by Green Dolphin Software
 
+Page: [greendolphin.ai/plugins/mule-hubspot](https://greendolphin.ai/plugins/mule-hubspot)
+
 We found no general Mule 4 HubSpot connector on Exchange (searched 2026-12-14). MuleSoft has a HubSpot connector for Composer, and CData sells a driver. Not affiliated with or endorsed by HubSpot or MuleSoft.
 
 ## What it does
 
 - **Does:** reads and writes HubSpot CRM v3 objects (contacts, companies, deals, tickets or a custom object by name) from a Mule flow. Every operation returns HubSpot's JSON.
 - **For:** Mule developers who need HubSpot records in an integration.
-- **Needs:** Mule 4.6 or later (Java 17), and a HubSpot private app access token (or an OAuth access token).
+- **Needs:** Mule 4.6 or later (Java 17), and a HubSpot service key (or an OAuth access token). Tokens of existing legacy private apps keep working.
 - **Does not:** associations, batch endpoints, webhooks, or an OAuth authorization-code connection (planned for later). It cannot list archived records.
 
 ## Install
 
-Download `mule-hubspot-connector-0.1.1-mule-plugin.jar` and `mule-hubspot-connector-0.1.1.pom` from the release and put them in your local Maven repository (the client code is packed inside the jar):
+Download `mule-hubspot-connector-0.1.1-mule-plugin.jar` and `mule-hubspot-connector-0.1.1.pom` from the [release](https://github.com/green-dolphin-software/mule-hubspot-connector/releases/latest) and put them in your local Maven repository (the client code is packed inside the jar):
 
 ```
 mvn install:install-file -Dfile=mule-hubspot-connector-0.1.1-mule-plugin.jar -DpomFile=mule-hubspot-connector-0.1.1.pom -Dclassifier=mule-plugin -Dpackaging=jar
@@ -44,10 +46,10 @@ Add a config with the `hubspot:access-token-connection`:
 
 | Field | Required | Meaning |
 |---|---|---|
-| `accessToken` | yes | HubSpot private app access token, or an OAuth access token. Sent as a Bearer token on every call. It is trimmed; a missing token, or one with characters other than printable ASCII, is refused when connecting. |
+| `accessToken` | yes | HubSpot service key, the access token of an existing legacy private app, or an OAuth access token. Sent as a Bearer token on every call. It is trimmed; a missing token, or one with characters other than printable ASCII, is refused when connecting. |
 | `baseUrl` | no, default `https://api.hubapi.com` | HubSpot API address. Must be https (plain http only for localhost testing), with no `?` or `#`. |
 
-Where to get the token: in HubSpot, create a private app (Settings, Integrations, Private Apps) and copy its access token. Keep it in secure properties or an environment variable, never in the XML or in source control.
+Where to get the token: since October 26, 2026 HubSpot no longer allows creating new legacy private apps, so new users need a service key. In HubSpot go to Development, then Keys, then Service keys, then Create service key (you need to be a super admin or have the Developer tools access permission), add the scopes you need and copy the key. Tokens of existing private apps keep working (Development, then Legacy apps). Keep it in secure properties or an environment variable, never in the XML or in source control.
 
 Scopes: the token needs the HubSpot CRM scopes for the object types and actions you use, for example `crm.objects.contacts.read` to list, get and search contacts and `crm.objects.contacts.write` to create, update and archive them (same pattern for companies, deals and so on). The smallest set is read for read-only flows, plus write only if you create, update or delete. The connection test accepts a token without the contacts scope (a deals-only token passes).
 
@@ -64,19 +66,19 @@ All operations take `objectType` (`contacts`, `companies`, `deals`, `tickets` or
 | `after` | string | no | Cursor from `paging.next.after` of the previous page |
 | `properties` | string | no | Comma-separated property names to return |
 
-Output (one page): `{"results":[{"id":"101","properties":{"email":"a@example.com","firstname":"Ann"}}],"paging":{"next":{"after":"102"}}}`. `paging` is absent on the last page.
+Output (one page, shortened example): `{"results":[{"id":"101","properties":{"email":"a@example.com","firstname":"Ann"}}],"paging":{"next":{"after":"102"}}}`. `paging` is absent on the last page. Real replies also carry `createdAt`, `updatedAt` and `archived` on each record.
 
 ### `hubspot:get-object` (`GET /crm/v3/objects/{objectType}/{id}`)
 
-Inputs: `objectType`, `objectId` (required), `properties` (optional, comma-separated). Output: `{"id":"101","properties":{"email":"a@example.com"}}`.
+Inputs: `objectType`, `objectId` (required), `properties` (optional, comma-separated). Output (shortened example): `{"id":"101","properties":{"email":"a@example.com"}}`; real replies also carry `createdAt`, `updatedAt` and `archived`.
 
 ### `hubspot:search-objects` (`POST /crm/v3/objects/{objectType}/search`)
 
-Inputs: `objectType` and `searchBody` (both required). `searchBody` is HubSpot's search JSON (`filterGroups`, `query`, `properties`, `limit`, `after`, `sorts`). It must be one JSON object with no repeated keys. Output: `{"total":1,"results":[{"id":"101","properties":{...}}]}`.
+Inputs: `objectType` and `searchBody` (both required). `searchBody` is HubSpot's search JSON (`filterGroups`, `query`, `properties`, `limit`, `after`, `sorts`). It must be one JSON object with no repeated keys. Output (shortened example; records also carry `createdAt`, `updatedAt` and `archived`): `{"total":1,"results":[{"id":"101","properties":{...}}]}`.
 
 ### `hubspot:create-object` (`POST /crm/v3/objects/{objectType}`)
 
-Inputs: `objectType` and `properties` (both required). `properties` is a JSON object such as `{"email":"a@example.com"}`; the connector wraps it as `{"properties":...}`. Numbers are sent exactly as given. Output: the new record, `{"id":"101","properties":{...}}`.
+Inputs: `objectType` and `properties` (both required). `properties` is a JSON object such as `{"email":"a@example.com"}`; the connector wraps it as `{"properties":...}`. Numbers are sent exactly as given. Output: the new record (shortened example: `{"id":"101","properties":{...}}`; real replies also carry `createdAt`, `updatedAt` and `archived`).
 
 ### `hubspot:update-object` (`PATCH /crm/v3/objects/{objectType}/{id}`)
 
@@ -112,7 +114,7 @@ Inputs: `objectType`, `objectId` (required). HubSpot archives the record (it can
 
 | Error | Cause | What to do |
 |---|---|---|
-| `HUBSPOT:AUTH` | HTTP 401 or 403: token wrong, expired or missing a scope | Check the token and add the needed scope to the private app |
+| `HUBSPOT:AUTH` | HTTP 401 or 403: token wrong, expired or missing a scope | Check the token and add the missing scope to the service key (or legacy private app) |
 | `HUBSPOT:RATE_LIMIT` | HTTP 429 (after the one retry, or Retry-After over 10 s) | Slow down and retry later |
 | `HUBSPOT:NOT_FOUND` | HTTP 404: unknown record or object type | Check the id and object type |
 | `HUBSPOT:CLIENT` | Other 4xx (for example 400 or 409), or input refused before sending: bad object type or id, properties or search body not one JSON object, bad token characters, bad base URL | Fix the input. For 400 and 409 the message adds HubSpot's category when it is a short code (such as `VALIDATION_ERROR` or `CONFLICT`) |
@@ -148,8 +150,11 @@ Needs JDK 17 and Maven 3.9.
 
 ## Versions and support
 
-- 0.1.1: current release (see Install).
+- 0.1.1: current release (see Install). Fixes a bug where a call could hang when the reply stalled halfway; each call is now limited to 60 seconds.
+- 0.1.0: do not use (it has the hang bug above).
 - Support: https://greendolphin.ai/contact
+
+License: MIT, Copyright (c) 2026 Green Dolphin Software.
 
 ---
 **Built by [Green Dolphin Software](https://greendolphin.ai)** - we build integrations and plugins for Salesforce, MuleSoft and the tools around them.
