@@ -11,7 +11,7 @@
   <version>0.1.3</version>
   <packaging>mule-extension</packaging>
   <properties><min.mule.version>4.6.0</min.mule.version></properties>
-  <name>Green Dolphin connector for use with HubSpot (Mule 4, by Green Dolphin Software)</name>
+  <name>Green Dolphin connector for use with HubSpot</name>
   <description>Free Mule 4 connector for use with the HubSpot CRM API: list, get, search, create, update and archive records of any object type. By Green Dolphin Software. Independent of HubSpot, Inc. and MuleSoft; not endorsed by either.</description>
   <url>https://greendolphin.ai/plugins/mule-hubspot</url>
   <licenses><license><name>MIT License</name><url>https://github.com/green-dolphin-software/mule-hubspot-connector/blob/main/LICENSE</url><distribution>repo</distribution></license></licenses>
