@@ -1,4 +1,4 @@
-# HubSpot for Mule 4
+# Green Dolphin connector for use with HubSpot
 
 <img src="assets/icon.svg" alt="" width="96">
 
@@ -8,7 +8,7 @@ by Green Dolphin Software
 
 Page: [greendolphin.ai/plugins/mule-hubspot](https://greendolphin.ai/plugins/mule-hubspot)
 
-We found no general Mule 4 HubSpot connector on Exchange (searched 2026-12-14). MuleSoft has a HubSpot connector for Composer, and CData sells a driver. Not affiliated with or endorsed by HubSpot or MuleSoft.
+We found no general Mule 4 HubSpot connector on Exchange (searched 2026-12-14). MuleSoft has a HubSpot connector for Composer, and CData sells a driver. This connector is independent of HubSpot, Inc. and MuleSoft and is not endorsed by either; HubSpot is a trademark of HubSpot, Inc.
 
 ## What it does
 
