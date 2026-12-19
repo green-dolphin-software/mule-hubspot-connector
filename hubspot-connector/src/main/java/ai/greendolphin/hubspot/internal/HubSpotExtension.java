@@ -7,10 +7,10 @@ import org.mule.sdk.api.annotation.dsl.xml.Xml;
 import org.mule.sdk.api.annotation.error.ErrorTypes;
 import org.mule.sdk.api.meta.JavaVersion;
 
-/** HubSpot for Mule 4, by Green Dolphin Software. */
+/** Green Dolphin connector for use with HubSpot, by Green Dolphin Software. */
 @JavaVersionSupport({JavaVersion.JAVA_17})
 @Xml(prefix = "hubspot")
-@Extension(name = "HubSpot")
+@Extension(name = "Green Dolphin connector for use with HubSpot")
 @Configurations(HubSpotConfiguration.class)
 @ErrorTypes(HubSpotError.class)
 public class HubSpotExtension {
