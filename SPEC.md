@@ -1,4 +1,4 @@
-# SPEC - Green Dolphin connector for use with HubSpot (Mule 4, by Green Dolphin Software)
+# SPEC - Green Dolphin connector for use with HubSpot
 
 Why: Exchange has only "HubSpot Connector - Mule 3"; no Mule 4 HubSpot connector and none in docs.mulesoft.com/llms.txt (checked 2026-12-14). MuleSoft Composer has its own internal HubSpot connector (not a general Exchange asset).
 
